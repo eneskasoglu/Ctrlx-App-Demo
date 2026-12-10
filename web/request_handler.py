@@ -9,7 +9,8 @@ import http.server
 
 import web.web_token
 
-from urllib.parse import unquote, parse_qs, urlparse
+from html import escape
+from urllib.parse import parse_qs, urlparse
 from json import dumps, loads
 
 import app.appdata
@@ -201,21 +202,22 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 '$(permissions_write_text)', '' if permissions_write else "'disabled'")  # Text must be surrounded by ' '
 
             # Set read content
+            # escape: values like ["Red", "Green"] or <text> must not break the HTML
             htmlX = htmlX.replace('$(Server.readPath)',
-                                  str(RequestHandler.readPath))
+                                  escape(str(RequestHandler.readPath)))
             htmlX = htmlX.replace('$(Server.readValue)',
-                                  str(RequestHandler.readValue))
+                                  escape(str(RequestHandler.readValue)))
             htmlX = htmlX.replace('$(Server.readResult)',
-                                  str(RequestHandler.readResult))
+                                  escape(str(RequestHandler.readResult)))
             htmlX = htmlX.replace('$(Server.readType)',
-                                  str(RequestHandler.readType))
+                                  escape(str(RequestHandler.readType)))
 
             htmlX = htmlX.replace('$(Server.writePath)',
-                                  str(RequestHandler.writePath))
+                                  escape(str(RequestHandler.writePath)))
             htmlX = htmlX.replace('$(Server.writeValue)',
-                                  str(RequestHandler.writeValue))
+                                  escape(str(RequestHandler.writeValue)))
             htmlX = htmlX.replace('$(Server.writeResult)',
-                                  str(RequestHandler.writeResult))
+                                  escape(str(RequestHandler.writeResult)))
 
             # Show permissions: 'True' or 'False'
             htmlX = htmlX.replace('$(permissions_rwx)', str(
@@ -384,9 +386,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         # Get the size of data
         content_length = int(self.headers['Content-Length'])
         content = self.rfile.read(content_length).decode("utf-8")
-        post_data = unquote(content)
-        json = dumps(parse_qs(post_data))
-        data = loads(json)
+        # parse_qs decodes the form itself (%2C -> ',', + -> ' ').
+        # Decoding before would break values containing & % + or =.
+        # keep_blank_values: an empty string can be written to STRING nodes.
+        data = parse_qs(content, keep_blank_values=True)
 
         print("POST", str(data), flush=True)
 

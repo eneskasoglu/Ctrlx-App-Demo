@@ -37,7 +37,10 @@
             <div class="box">
                 <p><b>Write ctrlX Data Layer Node</b></p>
                 <p class="help">A client writes a new value (write_sync). Only nodes whose provider allows writing accept it;
-                    otherwise the result is e.g. PERMISSION_DENIED, INVALID_ADDRESS or UNSUPPORTED.</p>
+                    otherwise the result is e.g. PERMISSION_DENIED, INVALID_ADDRESS or UNSUPPORTED.
+                    The text is converted to the node's type; INVALID_VALUE means it does not fit (e.g. 300 for UINT8).<br>
+                    Formats: <code>42</code> &middot; <code>-0.5</code> &middot; <code>true</code> &middot; <code>2014-07-13 08:30:00</code>
+                    &middot; arrays <code>1, 2, 3</code> or <code>["Red", "Green"]</code> &middot; flatbuffers: JSON as shown by Read</p>
                 <form action="/python-webserver?token=$(token)" method="POST">
                     <p>Node: <input id="textbox" type="text" name="node" value="$(Server.writePath)" $(permissions_write_text) > </p>
                     <p>Value: <input id="textbox" type="text" name="value" value="$(Server.writeValue)" $(permissions_write_text)> <input id="button" type="submit" name="submit" value="Write Value" $(permissions_write_text)> </p>

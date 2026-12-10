@@ -3,6 +3,9 @@
 # SPDX-License-Identifier: MIT
 
 
+import ast
+import datetime
+import json
 import threading
 
 from comm.datalayer import Metadata
@@ -40,6 +43,146 @@ VARIANT_GETTERS = {
     VariantType.ARRAY_FLOAT64: "get_array_float64",
     VariantType.ARRAY_STRING: "get_array_string",
 }
+
+# Value range of the integer types
+INT_RANGES = {
+    VariantType.INT8: (-2**7, 2**7 - 1),
+    VariantType.UINT8: (0, 2**8 - 1),
+    VariantType.INT16: (-2**15, 2**15 - 1),
+    VariantType.UINT16: (0, 2**16 - 1),
+    VariantType.INT32: (-2**31, 2**31 - 1),
+    VariantType.UINT32: (0, 2**32 - 1),
+    VariantType.INT64: (-2**63, 2**63 - 1),
+    VariantType.UINT64: (0, 2**64 - 1),
+}
+
+FLOAT32_MAX = 3.4028234663852886e38
+
+# Variant setter per scalar type
+SCALAR_SETTERS = {
+    VariantType.BOOL8: "set_bool8",
+    VariantType.INT8: "set_int8",
+    VariantType.UINT8: "set_uint8",
+    VariantType.INT16: "set_int16",
+    VariantType.UINT16: "set_uint16",
+    VariantType.INT32: "set_int32",
+    VariantType.UINT32: "set_uint32",
+    VariantType.INT64: "set_int64",
+    VariantType.UINT64: "set_uint64",
+    VariantType.FLOAT32: "set_float32",
+    VariantType.FLOAT64: "set_float64",
+    VariantType.STRING: "set_string",
+    VariantType.TIMESTAMP: "set_datetime",
+}
+
+# Variant setter and element type per array type
+ARRAY_SETTERS = {
+    VariantType.ARRAY_BOOL8: ("set_array_bool8", VariantType.BOOL8),
+    VariantType.ARRAY_INT8: ("set_array_int8", VariantType.INT8),
+    VariantType.ARRAY_UINT8: ("set_array_uint8", VariantType.UINT8),
+    VariantType.ARRAY_INT16: ("set_array_int16", VariantType.INT16),
+    VariantType.ARRAY_UINT16: ("set_array_uint16", VariantType.UINT16),
+    VariantType.ARRAY_INT32: ("set_array_int32", VariantType.INT32),
+    VariantType.ARRAY_UINT32: ("set_array_uint32", VariantType.UINT32),
+    VariantType.ARRAY_INT64: ("set_array_int64", VariantType.INT64),
+    VariantType.ARRAY_UINT64: ("set_array_uint64", VariantType.UINT64),
+    VariantType.ARRAY_FLOAT32: ("set_array_float32", VariantType.FLOAT32),
+    VariantType.ARRAY_FLOAT64: ("set_array_float64", VariantType.FLOAT64),
+    VariantType.ARRAY_STRING: ("set_array_string", VariantType.STRING),
+    VariantType.ARRAY_OF_TIMESTAMP: ("set_array_datetime", VariantType.TIMESTAMP),
+}
+
+
+def format_datetime(value: datetime.datetime) -> str:
+    """timestamp as text, e.g. 2014-07-13 00:00:00 (can be written back)"""
+    return value.isoformat(sep=" ")
+
+
+def variant_value(data: Variant):
+    """Python value of a Variant (except FLATBUFFERS)
+
+    Returns:
+        Result: OK or UNSUPPORTED
+        value: bool, int, float, str or a list of them
+    """
+    variant_type = data.get_type()
+
+    if variant_type == VariantType.TIMESTAMP:
+        return Result.OK, format_datetime(data.get_datetime())
+
+    if variant_type == VariantType.ARRAY_OF_TIMESTAMP:
+        return Result.OK, [format_datetime(item) for item in data.get_array_datetime()]
+
+    getter = VARIANT_GETTERS.get(variant_type)
+    if getter is None:
+        return Result.UNSUPPORTED, None
+    return Result.OK, getattr(data, getter)()
+
+
+def parse_element(variant_type: VariantType, text: str):
+    """Convert the text of one value into the Python value for the given scalar type
+
+    Raises:
+        ValueError: text does not fit the type
+    """
+    if variant_type == VariantType.STRING:
+        return text
+
+    text = text.strip()
+
+    if variant_type == VariantType.BOOL8:
+        if text.lower() in ("true", "1", "on", "yes"):
+            return True
+        if text.lower() in ("false", "0", "off", "no"):
+            return False
+        raise ValueError("expected true or false, got '" + text + "'")
+
+    if variant_type in INT_RANGES:
+        number = int(text)
+        low, high = INT_RANGES[variant_type]
+        if number < low or number > high:
+            raise ValueError(f"{number} is outside {variant_type.name} range {low}..{high}")
+        return number
+
+    if variant_type in (VariantType.FLOAT32, VariantType.FLOAT64):
+        number = float(text)
+        if variant_type == VariantType.FLOAT32 and abs(number) > FLOAT32_MAX:
+            raise ValueError(f"{number} is outside FLOAT32 range")
+        return number
+
+    if variant_type == VariantType.TIMESTAMP:
+        # e.g. 2014-07-13, 2014-07-13 08:30:00 or 2014-07-13T08:30:00.123
+        return datetime.datetime.fromisoformat(text)
+
+    raise ValueError("unsupported element type " + variant_type.name)
+
+
+def split_array(text: str) -> list:
+    """Split the text of an array value into the texts of its elements
+
+    Accepted: 1, 2, 3   or   [1, 2, 3]   or a JSON array like ["Red", "Green"]
+    or the Python list shown by Read like ['Red', 'Green'] or ['2014-07-13 00:00:00']
+    """
+    text = text.strip()
+
+    if text.startswith("[") and text.endswith("]"):
+        # JSON first, then the Python list syntax shown by Read (literals only, no code is run)
+        for parse in (json.loads, ast.literal_eval):
+            try:
+                items = parse(text)
+            except (ValueError, SyntaxError, TypeError, RecursionError):
+                continue
+            if isinstance(items, list):
+                return [item if isinstance(item, str) else json.dumps(item) for item in items]
+        text = text[1:-1].strip()
+
+    if len(text) <= 0:
+        return []
+
+    items = [item.strip() for item in text.split(",")]
+    # remove quotes around the elements: 'Red' or "Red"
+    return [item[1:-1] if len(item) >= 2 and item[0] == item[-1] and item[0] in "'\"" else item
+            for item in items]
 
 
 class DataLayer:
@@ -248,8 +391,9 @@ class DataLayer:
             data = item.get_data()
             variant_type = data.get_type()
 
-            getter = VARIANT_GETTERS.get(variant_type)
-            value = getattr(data, getter)() if getter else "(" + variant_type.name + ")"
+            value_result, value = variant_value(data)
+            if value_result != Result.OK:
+                value = "(" + variant_type.name + ")"
 
             time = ctrlxdatalayer.subscription.to_datetime(
                 item.get_timestamp()).strftime("%H:%M:%S")
@@ -283,84 +427,49 @@ class DataLayer:
             variant_type = data.get_type()
             self.last_read_type = variant_type.name
 
-            if variant_type == VariantType.ARRAY_BOOL8:
-                return Result.OK, data.get_array_bool8()
-
-            if variant_type == VariantType.ARRAY_FLOAT32:
-                return Result.OK, data.get_array_float32()
-
-            if variant_type == VariantType.ARRAY_FLOAT64:
-                return Result.OK, data.get_array_float64()
-
-            if variant_type == VariantType.ARRAY_INT16:
-                return Result.OK, data.get_array_int16()
-
-            if variant_type == VariantType.ARRAY_INT32:
-                return Result.OK, data.get_array_int32()
-
-            if variant_type == VariantType.ARRAY_INT64:
-                return Result.OK, data.get_array_int64()
-
-            if variant_type == VariantType.ARRAY_INT8:
-                return Result.OK, data.get_array_int8()
-
-            if variant_type == VariantType.ARRAY_STRING:
-                return Result.OK, data.get_array_string()
-
-            if variant_type == VariantType.ARRAY_UINT16:
-                return Result.OK, data.get_array_uint16()
-
-            if variant_type == VariantType.ARRAY_UINT32:
-                return Result.OK, data.get_array_uint32()
-
-            if variant_type == VariantType.ARRAY_UINT64:
-                return Result.OK, data.get_array_uint64()
-
-            if variant_type == VariantType.ARRAY_UINT8:
-                return Result.OK, data.get_array_uint8()
-
-            if variant_type == VariantType.BOOL8:
-                return Result.OK, data.get_bool8()
-
             if variant_type == VariantType.FLATBUFFERS:
                 return self.getFlatbuffersAsJsonStr(address, data)
 
-            if variant_type == VariantType.FLOAT32:
-                return Result.OK, data.get_float32()
+            result, value = variant_value(data)
+            if result != Result.OK:
+                print("WARNING Unsupported Variant Type:", variant_type, flush=True)
+            return result, value
 
-            if variant_type == VariantType.FLOAT64:
-                return Result.OK, data.get_float64()
+    def get_flatbuffers_type(self, addr: str, reference_types):
+        """get_flatbuffers_type: read the bfbs type of a flatbuffers node
 
-            if variant_type == VariantType.INT16:
-                return Result.OK, data.get_int16()
+        Args:
+            addr (str): address of the node
+            reference_types (list): metadata reference types to look for, e.g. ["writetype", "readtype"]
 
-            if variant_type == VariantType.INT32:
-                return Result.OK, data.get_int32()
+        Returns:
+            Result: result
+            Variant: type (bfbs) or None
+        """
+        result, fbs_metadata = self.client.metadata_sync(addr)
+        if result != Result.OK:
+            return result, None
 
-            if variant_type == VariantType.INT64:
-                return Result.OK, data.get_int64()
+        with fbs_metadata:
+            metadata_root = Metadata.Metadata.GetRootAsMetadata(
+                fbs_metadata.get_flatbuffers())
+            if metadata_root is None:
+                return Result.INVALID_VALUE, None
 
-            if variant_type == VariantType.INT8:
-                return Result.OK, data.get_int8()
+            references = {}
+            for i in range(0, metadata_root.ReferencesLength()):
+                reference = metadata_root.References(i)
+                if reference is None:
+                    continue
+                references[reference.Type().decode('utf-8').lower()] = \
+                    reference.TargetAddress().decode('utf-8')
 
-            if variant_type == VariantType.STRING:
-                return Result.OK, data.get_string()
+        for reference_type in reference_types:
+            type_address = references.get(reference_type, "")
+            if type_address != "":
+                return self.client.read_sync(type_address)
 
-            if variant_type == VariantType.UINT16:
-                return Result.OK, data.get_uint16()
-
-            if variant_type == VariantType.UINT32:
-                return Result.OK, data.get_uint32()
-
-            if variant_type == VariantType.UINT64:
-                return Result.OK, data.get_uint64()
-
-            if variant_type == VariantType.UINT8:
-                return Result.OK, data.get_uint8()
-
-            print(
-                f"WARNING Supported Variant Type: {variant_type}", flush=True)
-            return Result.UNSUPPORTED, None
+        return Result.INVALID_VALUE, None
 
     def getFlatbuffersAsJsonStr(self, addr: str, fbs_value: Variant):
         """getFlatbuffersAsJsonStr
@@ -371,47 +480,57 @@ class DataLayer:
 
         Returns:
             Result: result
+            str: value as JSON
         """
-        result, fbs_metadata = self.client.metadata_sync(addr)
+        result, fbs_type = self.get_flatbuffers_type(addr, ["readtype"])
         if result != Result.OK:
             return result, ""
 
-        metadata_root = Metadata.Metadata.GetRootAsMetadata(
-            fbs_metadata.get_flatbuffers())
-        if metadata_root is None:
-            return result, ""
-
-        address_read_type = ""
-        for i in range(0, metadata_root.ReferencesLength()):
-            reference = metadata_root.References(i)
-
-            if reference is None:
-                continue
-
-            if reference.Type().decode('utf-8').lower() == "readtype":
-                address_read_type = reference.TargetAddress().decode('utf-8')
-                break
-
-        if address_read_type == "":
-            return Result.INVALID_VALUE, ""
-
-        result, fbs_type = self.client.read_sync(address_read_type)
+        with fbs_type:
+            result, jsonVariant = self.system.json_converter(
+            ).converter_generate_json_complex(fbs_value, fbs_type, 2)
         if result != Result.OK:
             return result, ""
 
-        result, jsonVariant = self.system.json_converter(
-        ).converter_generate_json_complex(fbs_value, fbs_type, 2)
-        if result != Result.OK:
-            return result, ""
+        with jsonVariant:
+            return Result.OK, jsonVariant.get_string()
 
-        return Result.OK, jsonVariant.get_string()
+    def write_flatbuffers(self, address: str, value: str):
+        """write_flatbuffers: convert a JSON text into flatbuffers and write it
+
+        Args:
+            address (str): address of the node
+            value (str): value as JSON, e.g. as shown by Read
+
+        Returns:
+            Result: result
+        """
+        result, fbs_type = self.get_flatbuffers_type(address, ["writetype", "readtype"])
+        if result != Result.OK:
+            return result
+
+        with fbs_type:
+            result, data, error = self.system.json_converter().parse_json_complex(value, fbs_type)
+
+        with error:
+            if result != Result.OK:
+                print("ERROR Converting JSON to flatbuffers failed:", result, error.get_string(), flush=True)
+                data.close()
+                return Result.INVALID_VALUE
+
+        with data:
+            result, _ = self.client.write_sync(address, data)
+        return result
 
     def set_value(self, address, value):
         """set_value
 
         Args:
-            address (_type_): address of node
-            value (_type_): value
+            address (str): address of node
+            value (str): value as text
+                         scalars: 42, -0.5, true, Hello, 2014-07-13 08:30:00
+                         arrays:  1, 2, 3  or  [1, 2, 3]  or  ["Red", "Green"]
+                         flatbuffers: JSON as shown by Read
 
         Returns:
             Result: result
@@ -427,65 +546,30 @@ class DataLayer:
 
             variant_type = variant.get_type()
 
-            if variant_type == VariantType.BOOL8:
-                variant.set_bool8(bool(value))
-                result, _ = self.client.write_sync(address, variant)
+            if variant_type == VariantType.FLATBUFFERS:
+                return self.write_flatbuffers(address, value)
+
+            try:
+                if variant_type in SCALAR_SETTERS:
+                    new_value = parse_element(variant_type, value)
+                    result = getattr(variant, SCALAR_SETTERS[variant_type])(new_value)
+
+                elif variant_type in ARRAY_SETTERS:
+                    setter, element_type = ARRAY_SETTERS[variant_type]
+                    items = split_array(value)
+                    new_value = [parse_element(element_type, item) for item in items]
+                    result = getattr(variant, setter)(new_value)
+
+                else:
+                    print("ERROR Unsupported Variant Type:", variant_type, flush=True)
+                    return Result.UNSUPPORTED
+
+            except (ValueError, TypeError) as error:
+                print("ERROR Invalid value for", variant_type.name, ":", error, flush=True)
+                return Result.INVALID_VALUE
+
+            if result != Result.OK:
                 return result
 
-            if variant_type == VariantType.FLOAT32:
-                variant.set_float32(float(value))
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            if variant_type == VariantType.FLOAT64:
-                variant.set_float64(float(value))
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            if variant_type == VariantType.INT16:
-                variant.set_int16(int(value))
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            if variant_type == VariantType.INT32:
-                variant.set_int32(int(value))
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            if variant_type == VariantType.INT64:
-                variant.set_int64(int(value))
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            if variant_type == VariantType.INT8:
-                variant.set_int8(int(value))
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            if variant_type == VariantType.STRING:
-                variant.set_string(value)
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            if variant_type == VariantType.UINT16:
-                variant.set_uint16(int(value))
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            if variant_type == VariantType.UINT32:
-                variant.set_uint32(int(value))
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            if variant_type == VariantType.UINT64:
-                variant.set_uint64(int(value))
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            if variant_type == VariantType.UINT8:
-                variant.set_uint8(int(value))
-                result, _ = self.client.write_sync(address, variant)
-                return result
-
-            print("ERROR Unsupported Variant Type:", variant_type, flush=True)
-            return Result.UNSUPPORTED
+            result, _ = self.client.write_sync(address, variant)
+            return result
