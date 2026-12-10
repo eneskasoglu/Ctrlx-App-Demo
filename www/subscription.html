@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html style="font-family: Arial">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/python-webserver/stylesheet.css">
+    <head>
+      <title>ctrlX Python Webserver Sample - Subscription</title>
+      <link rel="icon" type="image/png" sizes="16x16" href="/python-webserver/favicon.png">
+    </head>
+    <body>
+        <header>
+            <h1 fontcolor="#e7913c">PYTHON WEBSERVER SAMPLE</h1>
+        </header>
+        <nav class="tabs">
+            <a href="/python-webserver?token=$(token)">Read / Write</a>
+            <a class="active" href="/python-webserver/subscription?token=$(token)">Subscription</a>
+        </nav>
+        <div class="main">
+            <div class="box">
+                <p><b>Browse ctrlX Data Layer</b></p>
+                <p style="font-size: small">Click a node to expand it and copy its address into the Subscribe form.</p>
+                <div id="browse-tree" style="font-family: monospace; max-height: 300px; overflow-y: auto;"></div>
+            </div>
+            <div class="box">
+                <p><b>Subscribe ctrlX Data Layer Node</b></p>
+                <p>Node: <input id="textbox" type="text" name="node" value="framework/metrics/system/cpu-utilisation-percent" $(permissions_read_text) > <input id="button" type="button" value="Subscribe" onclick="liveSubscribe()" $(permissions_read_text) > </p>
+                <p>Result: <span id="subscribe-result"></span></p>
+            </div>
+            <div class="box">
+                <p><b>Live Values</b> <span style="font-size: small">(publish interval 1000 ms)</span>
+                    <input id="pause-button" type="button" value="Pause" onclick="livePause()" style="float: right; margin-top: 8px;"></p>
+                <table class="live">
+                    <thead>
+                        <tr><th style="width: 45%">Node</th><th style="width: 30%">Value</th><th style="width: 15%">Time</th><th style="width: 10%"></th></tr>
+                    </thead>
+                    <tbody id="live-table"></tbody>
+                </table>
+                <p id="live-status" style="font-size: small"></p>
+            </div>
+        </div>
+        <script>const browseToken = "$(token)";</script>
+        <script src="/python-webserver/browse.js"></script>
+        <script>
+            // Poll the latest subscribed values once per second
+            let livePaused = false;
+            let liveLast = {};
+
+            function liveApi(name, path) {
+                let url = "/python-webserver/api/" + name + "?token=" + encodeURIComponent(browseToken);
+                if (path !== undefined) {
+                    url += "&path=" + encodeURIComponent(path);
+                }
+                return fetch(url).then(response => response.json());
+            }
+
+            function liveSubscribe() {
+                const path = document.querySelector("input[name=node]").value.trim();
+                const result = document.getElementById("subscribe-result");
+                if (path.length === 0) {
+                    result.textContent = "Enter a node address first";
+                    return;
+                }
+                liveApi("subscribe", path)
+                    .then(data => { result.textContent = data.result; liveRefresh(); })
+                    .catch(error => { result.textContent = "Subscribe failed: " + error; });
+            }
+
+            function liveUnsubscribe(path) {
+                liveApi("unsubscribe", path).then(() => liveRefresh());
+            }
+
+            function livePause() {
+                livePaused = !livePaused;
+                document.getElementById("pause-button").value = livePaused ? "Resume" : "Pause";
+                document.getElementById("live-status").textContent = livePaused ? "Paused" : "";
+            }
+
+            function liveRefresh() {
+                liveApi("live")
+                    .then(data => {
+                        const table = document.getElementById("live-table");
+                        table.textContent = "";
+                        const values = data.values || {};
+                        const addresses = Object.keys(values);
+                        if (addresses.length === 0) {
+                            const row = table.insertRow();
+                            const cell = row.insertCell();
+                            cell.colSpan = 4;
+                            cell.textContent = "No subscribed nodes yet";
+                            return;
+                        }
+                        addresses.forEach(address => {
+                            const entry = values[address];
+                            const value = entry.value === null ? "-" : JSON.stringify(entry.value);
+                            const row = table.insertRow();
+                            if (liveLast[address] !== undefined && liveLast[address] !== value) {
+                                row.className = "changed";
+                            }
+                            liveLast[address] = value;
+                            row.insertCell().textContent = address;
+                            row.insertCell().textContent = value;
+                            row.insertCell().textContent = entry.time;
+                            const button = document.createElement("input");
+                            button.type = "button";
+                            button.value = "Remove";
+                            button.onclick = () => liveUnsubscribe(address);
+                            row.insertCell().appendChild(button);
+                        });
+                        document.getElementById("live-status").textContent = "";
+                    })
+                    .catch(error => {
+                        document.getElementById("live-status").textContent = "Update failed: " + error;
+                    });
+            }
+
+            setInterval(() => { if (!livePaused) { liveRefresh(); } }, 1000);
+            liveRefresh();
+        </script>
+    </body>
+</html>

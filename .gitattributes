@@ -1,0 +1,3 @@
+# Keep Linux line endings: the snap is built in the Ubuntu App Build Environment
+* text=auto eol=lf
+*.png binary
