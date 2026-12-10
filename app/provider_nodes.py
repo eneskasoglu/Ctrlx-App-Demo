@@ -27,7 +27,7 @@ APPDATA_BRANCH = ROOT + "/appdata/"
 # Definitions of the nodes created on the web page, stored next to appdata.json
 NODES_FILE = "nodes.json"
 
-NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+ADDRESS_PATTERN = re.compile(r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$")
 
 # Types that can be created on the web page
 CREATABLE_TYPES = list(SCALAR_SETTERS) + list(ARRAY_SETTERS)
@@ -134,11 +134,12 @@ class DemoNode:
 class ProviderManager:
     """Starts the provider, registers the nodes and stores their definitions"""
 
-    def __init__(self, system: ctrlxdatalayer.system.System):
+    def __init__(self, system: ctrlxdatalayer.system.System, client):
         self.system = system
+        self.client = client     # used to check that an address is free
         self.provider = None
         self.connection_string = ""
-        self.nodes = {}          # name -> DemoNode (created on the web page)
+        self.nodes = {}          # address -> DemoNode (created on the web page)
         self.appdata_nodes = {}  # field -> DemoNode
         self.lock = threading.RLock()
 
@@ -171,11 +172,28 @@ class ProviderManager:
         self.provider.close()
         self.provider = None
 
+    def address_in_use(self, address: str) -> bool:
+        """True if the address is already a node or a folder in the Data Layer
+
+        IMPORTANT: the Data Layer accepts a second registration of an existing address,
+        and unregistering it later also removes the node of the other app.
+        So never register an address that is already in use.
+        """
+        result, data = self.client.read_sync(address)
+        data.close()
+        if result != Result.INVALID_ADDRESS:
+            return True  # a node (or not readable, e.g. PERMISSION_DENIED): in use
+
+        result, data = self.client.browse_sync(address)
+        with data:
+            children = data.get_array_string() if result == Result.OK else []
+        return bool(children)  # a folder with nodes of some app
+
     # --- nodes created on the web page ---
 
-    def create_node(self, name: str, type_name: str, value: str, writable: bool, persistent: bool,
+    def create_node(self, address: str, type_name: str, value: str, writable: bool, persistent: bool,
                     save: bool = True) -> str:
-        """create and register a node below NODES_BRANCH
+        """create and register a node at a free address
 
         Returns:
             str: result text
@@ -183,17 +201,24 @@ class ProviderManager:
         if self.provider is None:
             return "PROVIDER_NOT_CONNECTED"
 
-        name = str(name).strip()
-        if not NAME_PATTERN.match(name):
-            return "INVALID_NAME (letters, digits, - and _ only)"
+        address = str(address).strip().strip("/")
+        if len(address) > 256 or not ADDRESS_PATTERN.match(address):
+            return "INVALID_ADDRESS (parts of letters, digits, - and _ separated by /)"
 
         variant_type = VariantType.__members__.get(str(type_name))
         if variant_type not in CREATABLE_TYPES:
             return "UNSUPPORTED_TYPE"
 
         with self.lock:
-            if name in self.nodes:
-                return "ALREADY_EXISTS"
+            own = list(self.nodes) + [node.address for node in self.appdata_nodes.values()]
+            for other in own:
+                if address == other:
+                    return "ALREADY_EXISTS"
+                if address.startswith(other + "/") or other.startswith(address + "/"):
+                    return "ADDRESS_CONFLICT (a node cannot be inside another node: " + other + ")"
+
+            if self.address_in_use(address):
+                return "ADDRESS_IN_USE (already provided by another app)"
 
             data = Variant()
             result = set_variant_from_text(data, variant_type, str(value))
@@ -201,23 +226,23 @@ class ProviderManager:
                 data.close()
                 return result.name
 
-            node = DemoNode(self, NODES_BRANCH + name, name, variant_type, data,
+            node = DemoNode(self, address, address.split("/")[-1], variant_type, data,
                             bool(writable), bool(persistent), "Created on the Provider page")
             result = self.provider.register_node(node.address, node.provider_node)
             if result != Result.OK:
                 node.close()
                 return result.name
 
-            self.nodes[name] = node
+            self.nodes[address] = node
             print("INFO Provider node created:", node.address, variant_type.name, flush=True)
             if save:
                 return self.__save_nodes()
             return "OK"
 
-    def remove_node(self, name: str) -> str:
-        """unregister a node created on the web page"""
+    def remove_node(self, address: str) -> str:
+        """unregister a node created on the web page (only nodes of this app)"""
         with self.lock:
-            node = self.nodes.pop(str(name), None)
+            node = self.nodes.pop(str(address).strip().strip("/"), None)
             if node is None:
                 return "NOT_FOUND"
             self.provider.unregister_node(node.address)
@@ -258,7 +283,7 @@ class ProviderManager:
     def __save_nodes(self) -> str:
         nodes = list(self.nodes.values())  # snapshot
         definitions = [{
-            "name": node.name,
+            "address": node.address,
             "type": node.variant_type.name,
             "writable": node.writable,
             "persistent": node.persistent,
@@ -274,11 +299,13 @@ class ProviderManager:
         for definition in content.get("nodes", []):
             if not isinstance(definition, dict):
                 continue
+            # older files stored only the name below NODES_BRANCH
+            address = definition.get("address") or NODES_BRANCH + str(definition.get("name", ""))
             persistent = bool(definition.get("persistent", False))
             value = definition.get("value" if persistent else "initial", "")
-            result = self.create_node(definition.get("name", ""), definition.get("type", ""), value,
+            result = self.create_node(address, definition.get("type", ""), value,
                                       bool(definition.get("writable", True)), persistent, save=False)
-            print("INFO Restoring provider node", definition.get("name"), ":", result, flush=True)
+            print("INFO Restoring provider node", address, ":", result, flush=True)
 
     # --- App Data values as nodes ---
 
@@ -286,9 +313,14 @@ class ProviderManager:
         _, values = app.appdata.load()
         with self.lock:
             for field in app.appdata.FIELDS:
+                address = APPDATA_BRANCH + field
+                if self.address_in_use(address):
+                    # e.g. the snap and main.py in the build environment run at the same time
+                    print("WARNING", address, "is already provided by another app, skipped", flush=True)
+                    continue
                 data = Variant()
                 data.set_string(str(values.get(field, "")))
-                node = DemoNode(self, APPDATA_BRANCH + field, field, VariantType.STRING, data,
+                node = DemoNode(self, address, field, VariantType.STRING, data,
                                 True, True, "App Data value, stored in appdata.json")
                 result = self.provider.register_node(node.address, node.provider_node)
                 if result != Result.OK:

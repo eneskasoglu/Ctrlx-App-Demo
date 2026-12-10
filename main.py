@@ -44,7 +44,7 @@ def run():
 
     # The app is also a provider: nodes below sdk/py/webserver (Provider page)
     provider_manager = app.provider_nodes.ProviderManager(
-        web.request_handler.data_layer.system)
+        web.request_handler.data_layer.system, client)
     provider_manager.start(ip="10.0.2.2", https_port=8443)
     web.request_handler.provider_manager = provider_manager
 

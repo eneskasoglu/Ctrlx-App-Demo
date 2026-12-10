@@ -19,11 +19,6 @@
         </nav>
         <div class="main">
             <div class="box">
-                <p><b>Browse ctrlX Data Layer</b></p>
-                <p class="help">Click a node to expand it and copy its address into the Subscribe form.</p>
-                <div id="browse-tree" style="font-family: monospace; max-height: 300px; overflow-y: auto;"></div>
-            </div>
-            <div class="box">
                 <p><b>Subscribe ctrlX Data Layer Node</b></p>
                 <p class="help">Instead of reading again and again, a client subscribes once. The Data Layer then pushes new
                     values to a callback in the app at the publish interval.</p>
@@ -45,7 +40,6 @@
             </div>
         </div>
         <script>const browseToken = "$(token)";</script>
-        <script src="/python-webserver/browse.js"></script>
         <script>
             // Poll the latest subscribed values once per second
             let livePaused = false;

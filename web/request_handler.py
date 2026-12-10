@@ -375,10 +375,10 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 return
             if api.endswith("/create"):
                 result = provider_manager.create_node(
-                    body.get('name', ''), body.get('type', ''), body.get('value', ''),
+                    body.get('address', ''), body.get('type', ''), body.get('value', ''),
                     body.get('writable', True) is True, body.get('persistent', False) is True)
             else:
-                result = provider_manager.remove_node(body.get('name', ''))
+                result = provider_manager.remove_node(body.get('address', ''))
             self.send_json_response(200, {'result': result})
             return
 

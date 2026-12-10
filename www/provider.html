@@ -24,14 +24,17 @@
                     read and write requests for it with callbacks. The value lives in the provider's memory, so it is lost
                     when the app restarts &ndash; unless the app stores it (Persistent).
                     Templates: samples-python/datalayer.provider.all-data, datalayer.provider</p>
-                <p>Name: <span style="font-family: monospace">sdk/py/webserver/nodes/</span><input type="text" name="node-name" value="my-node" style="height: 25px; width: 200px; font-size: 12pt;" $(permissions_write_text) ></p>
+                <p>Address: <input id="textbox" type="text" name="node-address" value="sdk/py/webserver/nodes/my-node" $(permissions_write_text) ></p>
                 <p>Type: <select id="node-type" $(permissions_write_text)></select></p>
                 <p>Initial value: <input id="textbox" type="text" name="node-value" value="0" $(permissions_write_text) ></p>
                 <p><label><input type="checkbox" id="node-writable" checked $(permissions_write_text)> Writable</label>
                     &nbsp; <label><input type="checkbox" id="node-persistent" $(permissions_write_text)> Persistent</label></p>
                 <p><input id="button" type="button" value="Create" onclick="providerCreate()" $(permissions_write_text) >
                     Result: <span id="create-result"></span></p>
-                <p class="help">Writable off: writes are answered with PERMISSION_DENIED (like alldata/static).
+                <p class="help">Address: any free address, parts separated by / (e.g. demo/line1/speed). An address that
+                    another app already provides is refused (ADDRESS_IN_USE): the Data Layer would accept a second
+                    registration, and removing it would also remove the node of the other app.<br>
+                    Writable off: writes are answered with PERMISSION_DENIED (like alldata/static).
                     Persistent on: every written value is saved to nodes.json in the App Data folder and restored at start.
                     Value formats are the same as on the Read / Write page.</p>
             </div>
@@ -69,7 +72,7 @@
             function providerCreate() {
                 const result = document.getElementById("create-result");
                 providerPost("create", {
-                    name: document.querySelector("input[name=node-name]").value.trim(),
+                    address: document.querySelector("input[name=node-address]").value.trim(),
                     type: document.getElementById("node-type").value,
                     value: document.querySelector("input[name=node-value]").value,
                     writable: document.getElementById("node-writable").checked,
@@ -79,9 +82,9 @@
                     .catch(error => { result.textContent = "Failed: " + error; });
             }
 
-            function providerRemove(name) {
-                providerPost("remove", { name: name })
-                    .then(data => { document.getElementById("list-status").textContent = "Remove " + name + ": " + data.result; providerList(); });
+            function providerRemove(address) {
+                providerPost("remove", { address: address })
+                    .then(data => { document.getElementById("list-status").textContent = "Remove " + address + ": " + data.result; providerList(); });
             }
 
             function providerFillTypes(types) {
@@ -121,7 +124,7 @@
                                 const button = document.createElement("input");
                                 button.type = "button";
                                 button.value = "Remove";
-                                button.onclick = () => providerRemove(node.name);
+                                button.onclick = () => providerRemove(node.address);
                                 cell.appendChild(button);
                             }
                         });
