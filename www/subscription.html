@@ -20,16 +20,14 @@
         <div class="main">
             <div class="box">
                 <p><b>Subscribe ctrlX Data Layer Node</b></p>
-                <p class="help">Instead of reading again and again, a client subscribes once. The Data Layer then pushes new
-                    values to a callback in the app at the publish interval.</p>
+                <p class="help"><code>client.create_subscription_sync(properties, on_notify) &middot; subscription.subscribe(address)</code></p>
                 <p>Node: <input id="textbox" type="text" name="node" value="framework/metrics/system/cpu-utilisation-percent" $(permissions_read_text) > <input id="button" type="button" value="Subscribe" onclick="liveSubscribe()" $(permissions_read_text) > </p>
                 <p>Result: <span id="subscribe-result"></span></p>
             </div>
             <div class="box">
                 <p><b>Live Values</b> <span style="font-size: small">(publish interval 1000 ms)</span>
                     <input id="pause-button" type="button" value="Pause" onclick="livePause()" style="float: right; margin-top: 8px;"></p>
-                <p class="help">The app keeps the last value of each node in memory; this page asks the app for them once per second.
-                    A white row means the value changed.</p>
+                <p class="help"><code>on_notify(result, items, userdata)</code></p>
                 <table class="live">
                     <thead>
                         <tr><th style="width: 45%">Node</th><th style="width: 30%">Value</th><th style="width: 15%">Time</th><th style="width: 10%"></th></tr>

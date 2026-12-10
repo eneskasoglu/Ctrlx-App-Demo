@@ -20,14 +20,12 @@
         <div class="main">
             <div class="box">
                 <p><b>Browse ctrlX Data Layer</b></p>
-                <p class="help">The ctrlX Data Layer is a tree of nodes. Each node has an address like
-                    framework/metrics/system/cpu-utilisation-percent. Click a node to expand it and copy its address into the Read and Write forms.</p>
+                <p class="help"><code>client.browse_sync(address)</code></p>
                 <div id="browse-tree" style="font-family: monospace; max-height: 300px; overflow-y: auto;"></div>
             </div>
             <div class="box">
                 <p><b>Read ctrlX Data Layer Node</b></p>
-                <p class="help">A client reads the current value once (read_sync). The value is delivered as a Variant;
-                    its type (e.g. INT64, FLOAT32, ARRAY_STRING, FLATBUFFERS) decides how it is decoded.</p>
+                <p class="help"><code>client.read_sync(address)</code></p>
                 <form action="/python-webserver?token=$(token)" method="POST">
                     <p>Node: <input id="textbox" type="text" name="node" value="$(Server.readPath)" $(permissions_read_text) > <input id="button" type="submit" name="submit" value="Read Value" $(permissions_read_text) > </p>
                     <p>Value: $(Server.readValue) </p>
@@ -37,11 +35,7 @@
             </div>
             <div class="box">
                 <p><b>Write ctrlX Data Layer Node</b></p>
-                <p class="help">A client writes a new value (write_sync). Only nodes whose provider allows writing accept it;
-                    otherwise the result is e.g. PERMISSION_DENIED, INVALID_ADDRESS or UNSUPPORTED.
-                    The text is converted to the node's type; INVALID_VALUE means it does not fit (e.g. 300 for UINT8).<br>
-                    Formats: <code>42</code> &middot; <code>-0.5</code> &middot; <code>true</code> &middot; <code>2014-07-13 08:30:00</code>
-                    &middot; arrays <code>1, 2, 3</code> or <code>["Red", "Green"]</code> &middot; flatbuffers: JSON as shown by Read</p>
+                <p class="help"><code>client.write_sync(address, variant)</code></p>
                 <form action="/python-webserver?token=$(token)" method="POST">
                     <p>Node: <input id="textbox" type="text" name="node" value="$(Server.writePath)" $(permissions_write_text) > </p>
                     <p>Value: <input id="textbox" type="text" name="value" value="$(Server.writeValue)" $(permissions_write_text)> <input id="button" type="submit" name="submit" value="Write Value" $(permissions_write_text)> </p>
@@ -50,8 +44,6 @@
             </div>
             <div class="box">
                 <p><b>User Permissions</b></p>
-                <p class="help">ctrlX passes a bearer token to the app. Its scopes (defined in the package-manifest.json)
-                    decide which buttons are enabled.</p>
                     <p>Full access: $(permissions_rwx) </p>
                     <p>Read/Write: $(permissions_rw) </p>
                     <p>Read: $(permissions_r)  </p>

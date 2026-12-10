@@ -20,8 +20,6 @@
         <div class="main">
             <div class="box">
                 <p><b>Logbook</b></p>
-                <p class="help">An app writes diagnostic messages to the systemd journal. ctrlX shows them under
-                    Diagnostics &rarr; Logbook, filtered by level. Template: samples-python/logbook</p>
                 <p>Level:
                     <select id="log-level" $(permissions_write_text)>
                         <option value="debug">Debug</option>
@@ -37,9 +35,6 @@
             </div>
             <div class="box">
                 <p><b>App Data</b></p>
-                <p class="help">Settings that must survive a restart are stored in the active solution
-                    (solutions/activeConfiguration/CtrlxAppDemo). They are saved and restored together with the
-                    ctrlX configuration. Template: samples-python/appdata</p>
                 <p>Note: <input id="textbox" type="text" name="appdata-note" $(permissions_write_text) > </p>
                 <p>Secret number: <input type="text" name="appdata-secretNumber" style="height: 25px; width: 120px; font-size: 12pt;" $(permissions_write_text) > </p>
                 <p><input id="button" type="button" value="Load" onclick="appdataLoad()" $(permissions_read_text) >

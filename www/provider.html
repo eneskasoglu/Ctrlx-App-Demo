@@ -20,10 +20,7 @@
         <div class="main">
             <div class="box">
                 <p><b>Create Provider Node</b></p>
-                <p class="help">A client uses nodes, a provider offers them. A provider registers a node address and answers
-                    read and write requests for it with callbacks. The value lives in the provider's memory, so it is lost
-                    when the app restarts &ndash; unless the app stores it (Persistent).
-                    Templates: samples-python/datalayer.provider.all-data, datalayer.provider</p>
+                <p class="help"><code>provider.register_node(address, provider_node)</code></p>
                 <p>Address: <input id="textbox" type="text" name="node-address" value="sdk/py/webserver/nodes/my-node" $(permissions_write_text) ></p>
                 <p>Type: <select id="node-type" $(permissions_write_text)></select></p>
                 <p>Initial value: <input id="textbox" type="text" name="node-value" value="0" $(permissions_write_text) ></p>
@@ -31,19 +28,11 @@
                     &nbsp; <label><input type="checkbox" id="node-persistent" $(permissions_write_text)> Persistent</label></p>
                 <p><input id="button" type="button" value="Create" onclick="providerCreate()" $(permissions_write_text) >
                     Result: <span id="create-result"></span></p>
-                <p class="help">Address: any free address, parts separated by / (e.g. demo/line1/speed). An address that
-                    another app already provides is refused (ADDRESS_IN_USE): the Data Layer would accept a second
-                    registration, and removing it would also remove the node of the other app.<br>
-                    Writable off: writes are answered with PERMISSION_DENIED (like alldata/static).
-                    Persistent on: every written value is saved to nodes.json in the App Data folder and restored at start.
-                    Value formats are the same as on the Read / Write page.</p>
             </div>
             <div class="box">
                 <p><b>Nodes of this App</b>
                     <input type="button" value="Refresh" onclick="providerList()" style="float: right; margin-top: 8px;"></p>
-                <p class="help">appdata/* are the App Data values offered as nodes: a write over the Data Layer is saved to
-                    appdata.json, a Save on the App page updates the nodes. Use Browse, Read / Write and Subscription
-                    with these addresses like with any other node.</p>
+                <p class="help"><code>provider.unregister_node(address)</code></p>
                 <table class="live">
                     <thead>
                         <tr><th style="width: 42%">Address</th><th style="width: 16%">Type</th><th style="width: 30%">Value</th><th style="width: 12%"></th></tr>
