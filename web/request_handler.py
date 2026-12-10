@@ -12,7 +12,9 @@ import web.web_token
 from urllib.parse import unquote, parse_qs, urlparse
 from json import dumps, loads
 
+import app.appdata
 import app.datalayer
+import app.logbook
 
 data_layer: app.datalayer.DataLayer
 
@@ -31,6 +33,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
     readPath = "datalayer/subscriptions/settings"
     readValue = ""
     readResult = ""
+    readType = ""
     writePath = "sdk/py/provider/alldata/dynamic/int64"
     writeValue = "123456789"
     writeResult = ""
@@ -152,7 +155,12 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         # HTML: Subscription page
         if self.path.startswith("/python-webserver/subscription?"):
-            self.send_subscription_page()
+            self.send_tab_page('/www/subscription.html')
+            return
+
+        # HTML: App page (Logbook + AppData)
+        if self.path.startswith("/python-webserver/app?"):
+            self.send_tab_page('/www/app.html')
             return
 
         # HTML
@@ -199,6 +207,8 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                   str(RequestHandler.readValue))
             htmlX = htmlX.replace('$(Server.readResult)',
                                   str(RequestHandler.readResult))
+            htmlX = htmlX.replace('$(Server.readType)',
+                                  str(RequestHandler.readType))
 
             htmlX = htmlX.replace('$(Server.writePath)',
                                   str(RequestHandler.writePath))
@@ -253,6 +263,7 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
         GET /python-webserver/api/live?token=...                  latest subscribed values
         GET /python-webserver/api/subscribe?token=...&path=...    add node to subscription
         GET /python-webserver/api/unsubscribe?token=...&path=...  remove node from subscription
+        GET /python-webserver/api/appdata/load?token=...          stored application data
         """
         parsedUrl, _, permissions_json = self.get_token_permissions()
         if permissions_json is None or not any(permissions_json.values()):
@@ -284,10 +295,62 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self.send_json_response(200, {'result': result.name})
             return
 
+        if api.endswith("/appdata/load"):
+            result, data = app.appdata.load()
+            self.send_json_response(200, {'result': result, 'data': data,
+                                          'file': app.appdata.storage_file()})
+            return
+
         self.send_json_response(404, {'result': 'NOT_FOUND'})
 
-    def send_subscription_page(self):
-        """send_subscription_page
+    @staticmethod
+    def has_write_permission(permissions_json):
+        """True if the token allows write commands"""
+        return permissions_json is not None and (
+            permissions_json['rexroth-device.all.rwx'] or permissions_json['rexroth-python-webserver.web.rw'])
+
+    def send_api_post_response(self):
+        """send_api_post_response
+
+        JSON body, write permission required
+        POST /python-webserver/api/log?token=...           {"level": "info", "message": "..."}
+        POST /python-webserver/api/appdata/save?token=...  {"note": "...", "secretNumber": "..."}
+        """
+        _, _, permissions_json = self.get_token_permissions()
+        if not self.has_write_permission(permissions_json):
+            self.send_json_response(403, {'result': 'PERMISSION_DENIED'})
+            return
+
+        try:
+            content_length = int(self.headers.get('Content-Length', 0))
+            body = loads(self.rfile.read(content_length).decode("utf-8") or "{}")
+        except ValueError:
+            self.send_json_response(400, {'result': 'INVALID_JSON'})
+            return
+        if not isinstance(body, dict):
+            self.send_json_response(400, {'result': 'INVALID_JSON'})
+            return
+
+        api = urlparse(self.path).path
+
+        if api.endswith("/log"):
+            result = app.logbook.write(body.get('level', ''), body.get('message', ''))
+            self.send_json_response(200, {'result': result})
+            return
+
+        if api.endswith("/appdata/save"):
+            result, data = app.appdata.save(body)
+            self.send_json_response(200, {'result': result, 'data': data,
+                                          'file': app.appdata.storage_file()})
+            return
+
+        self.send_json_response(404, {'result': 'NOT_FOUND'})
+
+    def send_tab_page(self, rel_path):
+        """send_tab_page: HTML page with $(token) and permission placeholders
+
+        Args:
+            rel_path (str): '/www/xxx.html'
         """
         _, token, permissions_json = self.get_token_permissions()
 
@@ -297,19 +360,27 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             return
 
         permissions_read = any(permissions_json.values())
+        permissions_write = self.has_write_permission(permissions_json)
 
         self.send_response_and_header(200, 'text/html')
 
-        path = self.get_www_file_path('/www/subscription.html')
+        path = self.get_www_file_path(rel_path)
         htmlX = open(path).read().replace('$(token)', token)
         htmlX = htmlX.replace(
             '$(permissions_read_text)', '' if permissions_read else "'disabled'")  # Text must be surrounded by ' '
+        htmlX = htmlX.replace(
+            '$(permissions_write_text)', '' if permissions_write else "'disabled'")  # Text must be surrounded by ' '
 
         self.wfile.write(htmlX.encode("utf-8"))
 
     def do_POST(self):
         """do_POST
         """
+        # JSON API: log, appdata/save
+        if self.path.startswith("/python-webserver/api/"):
+            self.send_api_post_response()
+            return
+
         # Get the size of data
         content_length = int(self.headers['Content-Length'])
         content = self.rfile.read(content_length).decode("utf-8")
@@ -328,9 +399,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                 # ctrlX Data Layer access
                 RequestHandler.readResult, RequestHandler.readValue = data_layer.read_node(
                     RequestHandler.readPath)
+                RequestHandler.readType = data_layer.last_read_type
 
             else:
                 RequestHandler.readValue = ''
+                RequestHandler.readType = ''
                 RequestHandler.readResult = 'INVALID NODE'
 
         if data['submit'][0] == 'Write Value':

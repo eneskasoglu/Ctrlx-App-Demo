@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html style="font-family: Arial">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/python-webserver/stylesheet.css">
+    <head>
+      <title>ctrlX Python Webserver Sample - App</title>
+      <link rel="icon" type="image/png" sizes="16x16" href="/python-webserver/favicon.png">
+    </head>
+    <body>
+        <header>
+            <h1 fontcolor="#e7913c">PYTHON WEBSERVER SAMPLE</h1>
+        </header>
+        <nav class="tabs">
+            <a href="/python-webserver?token=$(token)">Read / Write</a>
+            <a href="/python-webserver/subscription?token=$(token)">Subscription</a>
+            <a class="active" href="/python-webserver/app?token=$(token)">App</a>
+        </nav>
+        <div class="main">
+            <div class="box">
+                <p><b>Logbook</b></p>
+                <p class="help">An app writes diagnostic messages to the systemd journal. ctrlX shows them under
+                    Diagnostics &rarr; Logbook, filtered by level. Template: samples-python/logbook</p>
+                <p>Level:
+                    <select id="log-level" $(permissions_write_text)>
+                        <option value="debug">Debug</option>
+                        <option value="info" selected>Info</option>
+                        <option value="warning">Warning</option>
+                        <option value="error">Error</option>
+                        <option value="critical">Critical</option>
+                    </select>
+                </p>
+                <p>Message: <input id="textbox" type="text" name="log-message" value="Hello from Ctrlx App Demo" $(permissions_write_text) > </p>
+                <p><input id="button" type="button" value="Write to Logbook" onclick="logWrite()" $(permissions_write_text) >
+                    Result: <span id="log-result"></span></p>
+            </div>
+            <div class="box">
+                <p><b>App Data</b></p>
+                <p class="help">Settings that must survive a restart are stored in the active solution
+                    (solutions/activeConfiguration/CtrlxAppDemo). They are saved and restored together with the
+                    ctrlX configuration. Template: samples-python/appdata</p>
+                <p>Note: <input id="textbox" type="text" name="appdata-note" $(permissions_write_text) > </p>
+                <p>Secret number: <input type="text" name="appdata-secretNumber" style="height: 25px; width: 120px; font-size: 12pt;" $(permissions_write_text) > </p>
+                <p><input id="button" type="button" value="Load" onclick="appdataLoad()" $(permissions_read_text) >
+                    <input id="button" type="button" value="Save" onclick="appdataSave()" $(permissions_write_text) >
+                    Result: <span id="appdata-result"></span></p>
+                <p class="help">Saved at: <span id="appdata-saved"></span><br>File: <span id="appdata-file"></span></p>
+            </div>
+        </div>
+        <script>
+            const appToken = "$(token)";
+
+            function appUrl(name) {
+                return "/python-webserver/api/" + name + "?token=" + encodeURIComponent(appToken);
+            }
+
+            function appPost(name, body) {
+                return fetch(appUrl(name), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body)
+                }).then(response => response.json());
+            }
+
+            function logWrite() {
+                const result = document.getElementById("log-result");
+                const message = document.querySelector("input[name=log-message]").value.trim();
+                if (message.length === 0) {
+                    result.textContent = "Enter a message first";
+                    return;
+                }
+                const level = document.getElementById("log-level").value;
+                appPost("log", { level: level, message: message })
+                    .then(data => { result.textContent = data.result; })
+                    .catch(error => { result.textContent = "Failed: " + error; });
+            }
+
+            function appdataShow(data) {
+                document.getElementById("appdata-result").textContent = data.result;
+                if (data.data) {
+                    document.querySelector("input[name=appdata-note]").value = data.data.note;
+                    document.querySelector("input[name=appdata-secretNumber]").value = data.data.secretNumber;
+                    document.getElementById("appdata-saved").textContent = data.data.savedAt || "-";
+                }
+                document.getElementById("appdata-file").textContent = data.file || "";
+            }
+
+            function appdataLoad() {
+                fetch(appUrl("appdata/load"))
+                    .then(response => response.json())
+                    .then(appdataShow)
+                    .catch(error => { document.getElementById("appdata-result").textContent = "Failed: " + error; });
+            }
+
+            function appdataSave() {
+                appPost("appdata/save", {
+                    note: document.querySelector("input[name=appdata-note]").value,
+                    secretNumber: document.querySelector("input[name=appdata-secretNumber]").value
+                })
+                    .then(appdataShow)
+                    .catch(error => { document.getElementById("appdata-result").textContent = "Failed: " + error; });
+            }
+
+            appdataLoad();
+        </script>
+    </body>
+</html>

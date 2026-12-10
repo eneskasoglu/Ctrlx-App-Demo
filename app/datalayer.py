@@ -62,6 +62,9 @@ class DataLayer:
         self.live_lock = threading.Lock()
         self.notify_callback = self.__on_notify  # keep a reference for the C library
 
+        # Variant type name of the last read value, shown on the web page
+        self.last_read_type = ""
+
     def __enter__(self):
         """
         use the python context manager
@@ -121,6 +124,7 @@ class DataLayer:
         Returns:
            see get_value
         """
+        self.last_read_type = ""
         result, value = self.get_value(address)
         return result.name, value
 
@@ -277,6 +281,7 @@ class DataLayer:
         with data:
 
             variant_type = data.get_type()
+            self.last_read_type = variant_type.name
 
             if variant_type == VariantType.ARRAY_BOOL8:
                 return Result.OK, data.get_array_bool8()

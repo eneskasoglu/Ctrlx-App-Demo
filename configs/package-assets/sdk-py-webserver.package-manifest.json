@@ -51,6 +51,13 @@
             "title": "Subscription",
             "link": "/python-webserver/subscription?token=${bearertoken}",
             "items": []
+          },
+          {
+            "id": "sdk-py-webserver-app",
+            "target": "_blank",
+            "title": "App",
+            "link": "/python-webserver/app?token=${bearertoken}",
+            "items": []
           }
         ]
       }
@@ -62,6 +69,16 @@
         "title": "Python-Webserver",
         "icon": "bosch-ic-worldwideweb",
         "link": "/python-webserver?token=${bearertoken}"
+      }
+    ]
+  },
+  "configuration": {
+    "appDirectories": [
+      {
+        "name": "CtrlxAppDemo",
+        "description": "Ctrlx App Demo application data",
+        "icon": "bosch-ic-directory",
+        "copyOnLoad": true
       }
     ]
   }

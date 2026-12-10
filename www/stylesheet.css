@@ -92,3 +92,10 @@ table.live th, table.live td {
 table.live tr.changed {
     background-color: #fff;
 }
+
+p.help {
+    font-size: small;
+    line-height: 1.3rem;
+    color: rgb(80,95,110);
+    margin-bottom: 6px;
+}
