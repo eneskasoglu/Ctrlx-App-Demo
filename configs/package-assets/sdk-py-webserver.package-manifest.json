@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.boschrexroth.com/ctrlx-automation/ctrlx-core/apps/package-manifest/package-manifest.v1.6.schema.json",
-  "version": "1.0.0",
+  "version": "2.0.1",
   "id": "sdk-py-webserver",
   "scopes-declaration": [
     {
       "identifier": "rexroth-python-webserver.web",
-      "name": "Python-Webserver",
+      "name": "Bertrandt Demo App",
       "description": "ctrlX Data Layer access permissions over webpage",
       "scopes": [
         {
@@ -35,7 +35,7 @@
     "sidebar": [
       {
         "id": "sdk-py-webserver",
-        "title": "Python-Webserver",
+        "title": "Bertrandt Demo App",
         "icon": "bosch-ic-worldwideweb",
         "items": [
           {
@@ -73,7 +73,7 @@
     "overview": [
       {
         "id": "sdk-py-webserver",
-        "title": "Python-Webserver",
+        "title": "Bertrandt Demo App",
         "icon": "bosch-ic-worldwideweb",
         "link": "/python-webserver?token=${bearertoken}"
       }

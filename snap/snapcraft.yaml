@@ -1,9 +1,10 @@
 name: sdk-py-webserver
-title: SDK Python Web Server
-version: 1.0.0
-summary: Web server Sample written in Python for ctrlX
+title: Bertrandt Demo App
+version: 2.0.1
+summary: "ctrlX Data Layer demo: browse, read/write, subscribe, provide nodes"
 description: |
-  This sample shows how to create a web server app in ctrlX
+  Data Layer demo app v2.0.1
+icon: snap/gui/icon.png
 base: core22
 confinement: strict
 grade: stable
