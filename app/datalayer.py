@@ -185,6 +185,42 @@ def split_array(text: str) -> list:
             for item in items]
 
 
+def set_variant_from_text(variant: Variant, variant_type: VariantType, text: str) -> Result:
+    """Convert the text into a value of the given type and store it in the variant
+
+    Returns:
+        Result: OK, INVALID_VALUE (text does not fit the type) or UNSUPPORTED (type)
+    """
+    try:
+        if variant_type in SCALAR_SETTERS:
+            new_value = parse_element(variant_type, text)
+            return getattr(variant, SCALAR_SETTERS[variant_type])(new_value)
+
+        if variant_type in ARRAY_SETTERS:
+            setter, element_type = ARRAY_SETTERS[variant_type]
+            new_value = [parse_element(element_type, item) for item in split_array(text)]
+            return getattr(variant, setter)(new_value)
+
+    except (ValueError, TypeError) as error:
+        print("ERROR Invalid value for", variant_type.name, ":", error, flush=True)
+        return Result.INVALID_VALUE
+
+    print("ERROR Unsupported Variant Type:", variant_type, flush=True)
+    return Result.UNSUPPORTED
+
+
+def variant_text(data: Variant) -> str:
+    """Value of a Variant as text in the format accepted by set_variant_from_text"""
+    result, value = variant_value(data)
+    if result != Result.OK:
+        return ""
+    if isinstance(value, list):
+        return json.dumps(value)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
 class DataLayer:
     """DataLayer
     """
@@ -549,25 +585,7 @@ class DataLayer:
             if variant_type == VariantType.FLATBUFFERS:
                 return self.write_flatbuffers(address, value)
 
-            try:
-                if variant_type in SCALAR_SETTERS:
-                    new_value = parse_element(variant_type, value)
-                    result = getattr(variant, SCALAR_SETTERS[variant_type])(new_value)
-
-                elif variant_type in ARRAY_SETTERS:
-                    setter, element_type = ARRAY_SETTERS[variant_type]
-                    items = split_array(value)
-                    new_value = [parse_element(element_type, item) for item in items]
-                    result = getattr(variant, setter)(new_value)
-
-                else:
-                    print("ERROR Unsupported Variant Type:", variant_type, flush=True)
-                    return Result.UNSUPPORTED
-
-            except (ValueError, TypeError) as error:
-                print("ERROR Invalid value for", variant_type.name, ":", error, flush=True)
-                return Result.INVALID_VALUE
-
+            result = set_variant_from_text(variant, variant_type, value)
             if result != Result.OK:
                 return result
 

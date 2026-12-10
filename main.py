@@ -14,6 +14,7 @@ import web.request_handler
 import web.unix_socket_server
 
 import app.datalayer
+import app.provider_nodes
 
 
 httpServerPort = 12345
@@ -41,10 +42,18 @@ def run():
         print("ERROR Could not connect", connection_string, flush=True)
         return
 
+    # The app is also a provider: nodes below sdk/py/webserver (Provider page)
+    provider_manager = app.provider_nodes.ProviderManager(
+        web.request_handler.data_layer.system)
+    provider_manager.start(ip="10.0.2.2", https_port=8443)
+    web.request_handler.provider_manager = provider_manager
+
     new_thread = threading.Thread(target=thread_start)
     new_thread.start()
 
     new_thread.join()
+
+    provider_manager.stop()
 
 
 def main():

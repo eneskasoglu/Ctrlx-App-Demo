@@ -15,6 +15,7 @@
             <a class="active" href="/python-webserver?token=$(token)">Read / Write</a>
             <a href="/python-webserver/subscription?token=$(token)">Subscription</a>
             <a href="/python-webserver/app?token=$(token)">App</a>
+            <a href="/python-webserver/provider?token=$(token)">Provider</a>
         </nav>
         <div class="main">
             <div class="box">
@@ -56,6 +57,28 @@
                     <p>Read: $(permissions_r)  </p>
             </div>
         </div>
+        <script>
+            // Read and Write reload the page: keep the submitted form where it was on the screen
+            // instead of jumping to the top. The Browse tree above loads later and changes the
+            // page height, so the position is restored relative to the form whenever the layout changes.
+            const scrollKey = "python-webserver-scroll";
+            const forms = Array.from(document.querySelectorAll("form"));
+            forms.forEach((form, index) => form.addEventListener("submit", () =>
+                sessionStorage.setItem(scrollKey, JSON.stringify({ index: index, top: form.getBoundingClientRect().top }))));
+            const saved = JSON.parse(sessionStorage.getItem(scrollKey) || "null");
+            sessionStorage.removeItem(scrollKey);
+            if (saved !== null && forms[saved.index]) {
+                const restore = () => {
+                    const delta = forms[saved.index].getBoundingClientRect().top - saved.top;
+                    // stylesheet.css: html, body {height: 100%; overflow: auto} - body is the scrolling element
+                    document.body.scrollTop += delta;
+                    document.documentElement.scrollTop += delta;
+                };
+                const observer = new ResizeObserver(restore);
+                observer.observe(document.querySelector("div.main"));
+                setTimeout(() => observer.disconnect(), 2000);  // stop following the layout after the page has settled
+            }
+        </script>
         <script>const browseToken = "$(token)";</script>
         <script src="/python-webserver/browse.js"></script>
     </body>

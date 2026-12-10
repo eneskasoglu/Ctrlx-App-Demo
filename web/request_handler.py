@@ -16,8 +16,12 @@ from json import dumps, loads
 import app.appdata
 import app.datalayer
 import app.logbook
+import app.provider_nodes
 
 data_layer: app.datalayer.DataLayer
+
+# Set by main.py: app.provider_nodes.ProviderManager
+provider_manager = None
 
 
 class RequestHandler(http.server.BaseHTTPRequestHandler):
@@ -164,6 +168,11 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
             self.send_tab_page('/www/app.html')
             return
 
+        # HTML: Provider page
+        if self.path.startswith("/python-webserver/provider?"):
+            self.send_tab_page('/www/provider.html')
+            return
+
         # HTML
         if self.path.startswith("/python-webserver?token="):
 
@@ -303,6 +312,18 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
                                           'file': app.appdata.storage_file()})
             return
 
+        if api.endswith("/provider/list"):
+            if provider_manager is None or not provider_manager.is_connected():
+                self.send_json_response(200, {'result': 'PROVIDER_NOT_CONNECTED', 'nodes': [], 'types': []})
+                return
+            self.send_json_response(200, {
+                'result': 'OK',
+                'root': app.provider_nodes.ROOT,
+                'nodes': provider_manager.list_nodes(),
+                'types': [t.name for t in app.provider_nodes.CREATABLE_TYPES],
+            })
+            return
+
         self.send_json_response(404, {'result': 'NOT_FOUND'})
 
     @staticmethod
@@ -342,8 +363,23 @@ class RequestHandler(http.server.BaseHTTPRequestHandler):
 
         if api.endswith("/appdata/save"):
             result, data = app.appdata.save(body)
+            if result == "OK" and provider_manager is not None:
+                provider_manager.update_appdata_nodes(data)
             self.send_json_response(200, {'result': result, 'data': data,
                                           'file': app.appdata.storage_file()})
+            return
+
+        if api.endswith("/provider/create") or api.endswith("/provider/remove"):
+            if provider_manager is None:
+                self.send_json_response(200, {'result': 'PROVIDER_NOT_CONNECTED'})
+                return
+            if api.endswith("/create"):
+                result = provider_manager.create_node(
+                    body.get('name', ''), body.get('type', ''), body.get('value', ''),
+                    body.get('writable', True) is True, body.get('persistent', False) is True)
+            else:
+                result = provider_manager.remove_node(body.get('name', ''))
+            self.send_json_response(200, {'result': result})
             return
 
         self.send_json_response(404, {'result': 'NOT_FOUND'})

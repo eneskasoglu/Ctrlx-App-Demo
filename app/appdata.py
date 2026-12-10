@@ -24,10 +24,51 @@ def _common_path() -> str:
     return os.getenv("SNAP_COMMON") if "SNAP" in os.environ else os.getcwd()
 
 
-def storage_file() -> str:
-    """full path of the application data file"""
+def storage_file(file_name: str = STORAGE_FILE) -> str:
+    """full path of a file in the application data folder"""
     return os.path.join(_common_path(), "solutions", "activeConfiguration",
-                        STORAGE_FOLDER, STORAGE_FILE)
+                        STORAGE_FOLDER, file_name)
+
+
+def read_json(file_name: str):
+    """read a JSON file of the application data folder
+
+    Returns:
+        str: OK, NOT_FOUND or LOAD_FAILED
+        content of the file or None
+    """
+    path = storage_file(file_name)
+    if not os.path.isfile(path):
+        return "NOT_FOUND", None
+    try:
+        with open(path) as file:
+            return "OK", json.load(file)
+    except (OSError, ValueError) as error:
+        print("ERROR Loading", path, "failed:", error, flush=True)
+        return "LOAD_FAILED", None
+
+
+def write_json(file_name: str, content) -> str:
+    """write a JSON file into the application data folder
+
+    Returns:
+        str: OK, SOLUTION_NOT_MOUNTED or SAVE_FAILED
+    """
+    # Inside the snap the solution folder is provided by the active-solution content interface
+    if "SNAP" in os.environ and not os.path.isdir(os.path.join(_common_path(), "solutions")):
+        return "SOLUTION_NOT_MOUNTED"
+
+    path = storage_file(file_name)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as file:
+            json.dump(content, file, indent=2)
+    except OSError as error:
+        print("ERROR Saving", path, "failed:", error, flush=True)
+        return "SAVE_FAILED"
+
+    print("INFO Saved", path, flush=True)
+    return "OK"
 
 
 def load():
@@ -40,17 +81,11 @@ def load():
     data = dict(FIELDS)
     data["savedAt"] = ""
 
-    path = storage_file()
-    if not os.path.isfile(path):
+    result, stored = read_json(STORAGE_FILE)
+    if result == "NOT_FOUND":
         return "OK (no file yet, defaults)", data
-
-    try:
-        with open(path) as file:
-            stored = json.load(file)
-    except (OSError, ValueError) as error:
-        print("ERROR Loading application data from", path, "failed:", error, flush=True)
-        return "LOAD_FAILED", data
-
+    if result != "OK":
+        return result, data
     if not isinstance(stored, dict):
         return "INVALID_FILE", data
 
@@ -72,19 +107,4 @@ def save(values: dict):
     """
     data = {key: str(values.get(key, default)) for key, default in FIELDS.items()}
     data["savedAt"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    # Inside the snap the solution folder is provided by the active-solution content interface
-    if "SNAP" in os.environ and not os.path.isdir(os.path.join(_common_path(), "solutions")):
-        return "SOLUTION_NOT_MOUNTED", data
-
-    path = storage_file()
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as file:
-            json.dump(data, file, indent=2)
-    except OSError as error:
-        print("ERROR Saving application data to", path, "failed:", error, flush=True)
-        return "SAVE_FAILED", data
-
-    print("INFO Saved application data to", path, flush=True)
-    return "OK", data
+    return write_json(STORAGE_FILE, data), data

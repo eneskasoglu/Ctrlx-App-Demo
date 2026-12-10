@@ -58,6 +58,13 @@
             "title": "App",
             "link": "/python-webserver/app?token=${bearertoken}",
             "items": []
+          },
+          {
+            "id": "sdk-py-webserver-provider",
+            "target": "_blank",
+            "title": "Provider",
+            "link": "/python-webserver/provider?token=${bearertoken}",
+            "items": []
           }
         ]
       }
